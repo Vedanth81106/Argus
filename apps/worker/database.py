@@ -4,10 +4,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
-
-# connect to pinecone index
-index = pc.Index("code-reviews")
+def _get_index():
+    """Connect on first use; Pinecone's Index() calls the API immediately."""
+    pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
+    return pc.Index("code-reviews")
 
 def upsert_review(review_id: str, vector: list, metadata: dict):
     """
@@ -21,7 +21,7 @@ def upsert_review(review_id: str, vector: list, metadata: dict):
 
         # pinecone stores data in a list of tuples (id, vector, metadata)
         # upsert means "update if exists, insert if not"
-        index.upsert(
+        _get_index().upsert(
             vectors=[
                 (review_id, vector, metadata)
             ]
@@ -39,7 +39,7 @@ def query_similar_reviews(vector: list, top_k: int = 5):
     """
 
     try:
-        results = index.query(
+        results = _get_index().query(
             vector=vector,
             top_k=top_k,
             include_metadata=True
@@ -51,7 +51,7 @@ def query_similar_reviews(vector: list, top_k: int = 5):
 
 def delete_repo_reviews(repo_id: str):
     try:
-        results = index.query(
+        results = _get_index().query(
             vector=[0] * 1024,
             filter={"repo_id": {"$eq": repo_id}},
             top_k=10000,
@@ -64,7 +64,7 @@ def delete_repo_reviews(repo_id: str):
             print(f"No vectors found for repo: {repo_id}")
             return True
 
-        index.delete(ids=ids_to_delete)
+        _get_index().delete(ids=ids_to_delete)
         print(f"Deleted {len(ids_to_delete)} vectors for repo: {repo_id}")
         return True
     except Exception as e:

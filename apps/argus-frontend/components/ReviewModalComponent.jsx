@@ -33,7 +33,7 @@ export default function ReviewModalComponent({ commitSha, repoId }) {
             if (eventSourceRef.current) eventSourceRef.current.close();
 
             console.log("Opening SSE for SHA:", commitSha);
-            const sse = new EventSource(`http://localhost:8080/api/stream/reviews/${commitSha}`);
+            const sse = new EventSource(`/api/stream/reviews/${commitSha}`);
             eventSourceRef.current = sse;
 
             // listen for the event

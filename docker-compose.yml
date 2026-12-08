@@ -1,96 +1,83 @@
+# Harbor deployment stack for Argus.
+# No host ports, container_name values or custom networks: Harbor adds the
+# Traefik labels/routing network to `frontend` and keeps all services private.
+# Defaults make `docker compose config` work without a local .env file; set
+# the same variables in your environment to supply real credentials.
 services:
   db:
-    image: postgres:latest
-    container_name: argus_db
+    image: postgres:18-alpine
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: argus_db
-    ports:
-      - "5433:5432"
+      POSTGRES_USER: ${DB_USER:-argus}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-argus}
+      POSTGRES_DB: ${DB_NAME:-argus_db}
+    volumes:
+      - argus_db_data:/var/lib/postgresql
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER} -d argus_db" ]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-argus} -d ${DB_NAME:-argus_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - argus-network
 
   rabbitmq:
-    image: rabbitmq:3-management
-    container_name: argus_rabbitmq
-    ports:
-      - "5672:5672"
-      - "15672:15672"
+    image: rabbitmq:3-management-alpine
     healthcheck:
-      test: ["CMD-SHELL","rabbitmq-diagnostics -q check_running"]
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - argus-network
 
   spring:
     build:
       context: ./apps/orchestrator
       dockerfile: Dockerfile
-    container_name: argus_spring
-    ports:
-      - "8080:8080"
     environment:
-      GITHUB_TOKEN: ${GITHUB_TOKEN}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/argus_db
-      SPRING_DATASOURCE_USERNAME: ${DB_USER}
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME:-argus_db}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-argus}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-argus}
       SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_USERNAME: ${RABBIT_USER}
-      SPRING_RABBITMQ_PASSWORD: ${RABBIT_PWD}
-      CLERK_JWKS_URI: ${CLERK_JWKS_URI}
+      SPRING_RABBITMQ_USERNAME: ${RABBIT_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBIT_PWD:-guest}
+      DB_USER: ${DB_USER:-argus}
+      DB_PASSWORD: ${DB_PASSWORD:-argus}
+      RABBITMQ_URL: amqp://${RABBIT_USER:-guest}:${RABBIT_PWD:-guest}@rabbitmq:5672
+      CLERK_JWKS_URI: ${CLERK_JWKS_URI:-http://clerk.invalid/.well-known/jwks.json}
     depends_on:
       db:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    networks:
-      - argus-network
 
   worker:
     build:
       context: ./apps/worker
       dockerfile: Dockerfile
-    container_name: argus_worker
     environment:
       RABBITMQ_HOST: rabbitmq
-      RABBITMQ_USER: ${RABBIT_USER}
-      RABBITMQ_PASS: ${RABBIT_PWD}
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      PINECONE_API_KEY: ${PINECONE_API_KEY}
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASS: ${RABBIT_PWD:-guest}
+      # The worker builds its Gemini client at import time, so these need
+      # non-empty values for the container to boot. Replace with real keys.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-placeholder-gemini-key}
+      PINECONE_API_KEY: ${PINECONE_API_KEY:-placeholder-pinecone-key}
     depends_on:
       rabbitmq:
         condition: service_healthy
-    networks:
-      - argus-network
 
   frontend:
     build:
       context: ./apps/argus-frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
-        CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
-    container_name: argus_frontend
-    ports:
-      - "3000:3000"
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-pk_test_Y2xlcmsuZXhhbXBsZS5jb20k}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://spring:8080}
+        CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-sk_test_ZHVtbXk=}
     environment:
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-pk_test_Y2xlcmsuZXhhbXBsZS5jb20k}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://spring:8080}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-sk_test_ZHVtbXk=}
     depends_on:
       - spring
-    networks:
-      - argus-network
 
-networks:
-  argus-network:
-    driver: bridge
+volumes:
+  argus_db_data:

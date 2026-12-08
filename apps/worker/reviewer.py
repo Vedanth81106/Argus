@@ -15,7 +15,10 @@ class ReviewResponse(BaseModel):
     performance_bottlenecks: str
     score: int
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+def _get_client():
+    """Create the Gemini client on first use so the worker can boot without credentials."""
+    return genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
 
 def get_ai_review(context: str, past_reviews: list) -> ReviewResponse:
 
@@ -50,7 +53,7 @@ def get_ai_review(context: str, past_reviews: list) -> ReviewResponse:
     """
 
     try:
-        response = client.models.generate_content(
+        response = _get_client().models.generate_content(
             model="gemini-3.1-flash-lite-preview",
             contents=f"Please review this commit: \n{context}",
             config=types.GenerateContentConfig(

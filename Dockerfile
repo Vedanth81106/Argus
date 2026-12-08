@@ -8,12 +8,13 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 COPY . .
 
-RUN pip3 install --no-cache-dir --break-system-packages -r apps/worker/requirements.txt
+# Ubuntu 22.04 ships pip 22.x, which does not accept --break-system-packages.
+RUN pip3 install --no-cache-dir -r apps/worker/requirements.txt
 
 WORKDIR /app/apps/orchestrator
 RUN mvn clean package -DskipTests
 
 WORKDIR /app
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-EXPOSE 7860
+EXPOSE 8080
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
